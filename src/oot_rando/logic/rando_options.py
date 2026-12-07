@@ -295,6 +295,7 @@ OPTIONS = [
            experimental=(True,)),
     Option('shuffle_rocks', 'Items', 'Rocks and stones (as checks)', ((False, OK), (True, OK)), False,
            PILOT, kind='bool', experimental=(True,)),
+    Option('locked_doors', 'Dungeons', 'Locked doors', (('off', 'Off', OK), ('overworld', 'Overworld', OK), ('dungeons', 'Dungeons', OK), ('all', 'All', OK)), 'off'),
     Option('shuffle_trees', 'Items', 'Trees (as checks)', ((False, OK), (True, OK)), False,
            PILOT + ' About 50 trees without a drop of their own (Hyrule Field, Kokiri Forest, castle, Kakariko): '
            'the first reward falls when Link rolls into the tree.', kind='bool', experimental=(True,)),
@@ -417,7 +418,7 @@ OUT_OF_SCOPE = ('Entrance shuffle, Master Quest, multiworld and gossip stone hin
 UNRECORDED = {'spiritual_stones': 'all', 'door_of_time_requirement': 'song', 'blue_fire_arrows': False,
               'fake_item_traps': 'none', 'big_poe_first_count': 5,
               'ganon_trials': 'set', 'medallion_locked_trials': False,
-              'fill_hardness': 'easy'}
+              'fill_hardness': 'easy', 'locked_doors': 'off'}
 
 
 def recorded(values):

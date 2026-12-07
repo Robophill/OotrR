@@ -246,7 +246,7 @@ SETTING_GROUPS = (
     ('Pots, crates and scenery', 'The first item of each source is shuffled, then the vanilla loot.',
      ['shuffle_pots', 'shuffle_crates', 'shuffle_beehives', 'shuffle_bushes', 'shuffle_rocks', 'shuffle_trees']),
     ('Dungeon contents', '',
-     ['shuffle_mapcompass', 'shuffle_smallkeys', 'key_rings', 'key_rings_list', 'shuffle_bosskeys']),
+     ['shuffle_mapcompass', 'shuffle_smallkeys', 'key_rings', 'key_rings_list', 'locked_doors', 'shuffle_bosskeys']),
     ('Enemy souls', '', ['shuffle_enemy_spawns']),
     ('Minigames', '', ['big_poe_first_count', 'big_poe_count', 'chicken_count']),
 )

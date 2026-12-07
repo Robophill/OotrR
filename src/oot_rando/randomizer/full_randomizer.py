@@ -24,12 +24,11 @@ from oot_rando.game.extra_sources import CHILD_WALLET
 from oot_rando.game.extra_sources import scrub_price
 from oot_rando.game.remake_world import FOLDER_AP_DUNGEON as _AP_DUNGEON
 from oot_rando.game.remake_world import rule_members
-from oot_rando.patching.key_adapter import BOSS_KEY_DUNGEONS
-from oot_rando.patching.key_adapter import RING_DUNGEONS
-from oot_rando.patching.key_adapter import ring_item
-from oot_rando.patching.key_adapter import small_key_item
-from oot_rando.patching.key_adapter import small_key_item as _small_key
-from oot_rando.patching.key_adapter import start_logic_items
+from oot_rando.catalog.keys import OVERWORLD_KEY_REGIONS
+from oot_rando.patching.key_adapter import (
+    BOSS_KEY_DUNGEONS, RING_DUNGEONS, ring_item, small_key_item,
+    small_key_item as _small_key, start_logic_items,
+)
 from oot_rando.catalog.traps import is_trap_item, planned_traps
 
 FILLER_PRIORITY = ('Rupee (1)', 'Rupees (5)', 'Deku Nuts (5)', 'Deku Stick (1)', 'Arrows (5)', 'Bombs (5)',
@@ -461,6 +460,19 @@ def prepare(data, options, groups, enemies, seed_key, open_forest=True, progress
     # A ring counts as every small key of its dungeon (logic.bundles).
     logic.bundles.update({ring_item(f): (small_key_item(f), RING_DUNGEONS[f]) for f in ring_folders})
     relevant |= set(ring_keys.values())
+    overworld_rings = set()
+    if options.get('locked_doors') in ('overworld', 'all') and options.get('shuffle_smallkeys') != 'remove':
+        use_ow_rings = options.get('key_rings') in ('all', 'choose')
+        for folder, count in OVERWORLD_KEY_REGIONS.items():
+            key_name = _small_key(folder)
+            if use_ow_rings:
+                r = ring_item(folder)
+                logic.bundles[r] = (key_name, count)
+                overworld_rings.add(r)
+                if key_name in logic.referenced:
+                    relevant.add(r)
+            elif key_name in logic.referenced:
+                relevant.add(key_name)
     ring_dungeon_keys = {small_key_item(folder) for folder in RING_DUNGEONS}
     # "Removed" keys: every key is held from the start (start_dungeon_values), the
     # key chests hold filler instead.
@@ -649,10 +661,17 @@ def prepare(data, options, groups, enemies, seed_key, open_forest=True, progress
     # Key rings and souls are added on top; balance_pool (below) takes green rupees
     # (then other filler) out so that the pool matches the shuffled checks.
     pool.extend(sorted(ring_keys.values()))
+    if options.get('locked_doors') in ('overworld', 'all') and options.get('shuffle_smallkeys') != 'remove':
+        use_ow_rings = options.get('key_rings') in ('all', 'choose')
+        for folder, count in OVERWORLD_KEY_REGIONS.items():
+            if use_ow_rings:
+                pool.append(ring_item(folder))
+            else:
+                pool.extend([_small_key(folder)] * count)
     pool.extend(souls['items'])
     pool = balance_pool(pool, len(shuffled), removable)
     pool = apply_item_pool(pool, options['item_pool_value'], relevant,
-                           never_extra=set(ring_keys.values()) | set(souls['items']))
+                           never_extra=set(ring_keys.values()) | overworld_rings | set(souls['items']))
     # Starting inventory: each copy found in the pool is taken out of it (OoTR /
     # AP start_inventory_from_pool); progressive copies take the lowest levels.
     start_items = []
@@ -696,9 +715,13 @@ def prepare(data, options, groups, enemies, seed_key, open_forest=True, progress
         spare = Counter(i for i in pool if i in junk and removable(i)) - Counter({CASTLE_JUNK: len(castle_junk)})
         pool = add_fake_traps(pool, spare, options['fake_item_traps'])
     logic_locations =sorted(g for g in shuffled if vname(g) in logic.virtual)
+    overworld_key_items = ({ring_item(f) for f in OVERWORLD_KEY_REGIONS}
+                           | {_small_key(f) for f in OVERWORLD_KEY_REGIONS})
     restricted_dungeon = {}   # item -> (zone rule, dungeon)
     for item in set(pool):
-        if item in ring_keys.values():
+        if item in overworld_key_items:
+            rule = 'keysanity'
+        elif item in ring_keys.values():
             rule = options['shuffle_smallkeys']
         elif item in moved_boss:
             rule = options['shuffle_bosskeys']

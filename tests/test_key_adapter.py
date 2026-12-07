@@ -98,6 +98,74 @@ class Units(unittest.TestCase):
         self.assertEqual(price, scrub_price('random', 'seed', entry))
 
 
+class OverworldLockedDoors(unittest.TestCase):
+    """Overworld small keys: their actors, their texts and the "removed" logic items."""
+
+    def test_ring_specs_build_one_actor(self):
+        from oot_rando.patching.soul_adapter import MAX_ACTOR_NAME
+        specs = k.overworld_key_specs('ForestTemple', True)
+        self.assertEqual(len(specs), 1)
+        spec = specs[0]
+        self.assertEqual(spec['actor'], k.ring_actor('ForestTemple'))
+        self.assertEqual(spec['model'], k.SMALL_KEY_MODEL)
+        self.assertEqual(spec['event_name'], 'RandoKey_KeyRing_ForestTemple.event.root')
+        self.assertEqual(spec['event_member'], 'AI/' + spec['event_name'] + '.ainb')
+        self.assertEqual(spec['event_ain'], 'Work/AI/Root/Event/' + spec['event_name'] + '.ain')
+        self.assertLessEqual(len(spec['actor']), MAX_ACTOR_NAME)
+        self.assertTrue(spec['texts']('en')['Name'])
+        self.assertTrue(spec['texts']('fr')['Name'])
+
+    def test_individual_key_specs_build_one_actor_per_key(self):
+        from oot_rando.patching.soul_adapter import MAX_ACTOR_NAME
+        specs = k.overworld_key_specs('KakarikoVillage', False)
+        self.assertEqual(len(specs), k.OVERWORLD_KEY_REGIONS['KakarikoVillage'])
+        self.assertEqual([s['actor'] for s in specs], k.overworld_key_actors('KakarikoVillage'))
+        for spec in specs:
+            self.assertEqual(spec['model'], k.SMALL_KEY_MODEL)
+            self.assertEqual(spec['event_name'], 'RandoKey_' + spec['actor'][len('Item_'):] + '.event.root')
+            self.assertEqual(spec['event_member'], 'AI/' + spec['event_name'] + '.ainb')
+            self.assertEqual(spec['event_ain'], 'Work/AI/Root/Event/' + spec['event_name'] + '.ain')
+            self.assertLessEqual(len(spec['actor']), MAX_ACTOR_NAME)
+            self.assertTrue(spec['texts']('en')['Name'])
+            self.assertTrue(spec['texts']('fr')['Name'])
+        self.assertEqual(len({s['actor'] for s in specs}), len(specs))
+
+    def test_overworld_key_texts(self):
+        name = k.FOLDER_DUNGEON['ForestTemple']
+        english = k.overworld_key_texts('ForestTemple', False, 'enUS')
+        self.assertEqual(english['Name'], f'{name} Small Key')
+        self.assertEqual(english['Caption'], f'A small key for {name}.')
+        self.assertEqual(english['GetMessage'], f'You got a {name} Small Key!')
+        self.assertEqual(english['GetCaption'], 'It opens a locked door in this region.')
+        ring = k.overworld_key_texts('ForestTemple', True, 'enUS')
+        self.assertEqual(ring['Name'], f'{name} Key Ring')
+        self.assertEqual(ring['Caption'], f'All small keys for {name}.')
+        self.assertEqual(ring['GetMessage'], f'You got the {name} Key Ring!')
+        self.assertEqual(ring['GetCaption'], 'All locked doors in this region can now be opened.')
+        french = k.overworld_key_texts('ForestTemple', False, 'frFR')
+        self.assertEqual(french['Name'], f'Petite clé : {name}')
+        self.assertEqual(french['Caption'], f'Une petite clé de {name}.')
+        self.assertEqual(french['GetMessage'], f'Vous avez obtenu une petite clé de {name} !')
+        self.assertEqual(french['GetCaption'], 'Elle ouvre une porte verrouillée dans cette région.')
+        french_ring = k.overworld_key_texts('ForestTemple', True, 'frFR')
+        self.assertEqual(french_ring['Name'], f'Trousseau : {name}')
+        self.assertEqual(french_ring['Caption'], f'Toutes les petites clés de {name}.')
+        self.assertEqual(french_ring['GetMessage'], f'Vous avez obtenu le trousseau de {name} !')
+        self.assertEqual(french_ring['GetCaption'], 'Ses portes verrouillées peuvent maintenant s’ouvrir.')
+        for texts in (english, ring, french, french_ring):
+            self.assertEqual(sorted(texts), ['Caption', 'GetCaption', 'GetMessage', 'Name'])
+
+    def test_start_logic_items_follows_the_locked_doors_option(self):
+        from oot_rando.logic import rando_options
+        values = dict(rando_options.defaults(), shuffle_smallkeys='remove')
+        off_items = k.start_logic_items(dict(values, locked_doors='off'))
+        on_items = k.start_logic_items(dict(values, locked_doors='overworld'))
+        overworld_keys = {k.small_key_item(folder) for folder in k.OVERWORLD_KEY_REGIONS}
+        self.assertFalse(overworld_keys & set(off_items))
+        self.assertEqual(on_items, {**off_items, **{k.small_key_item(folder): count
+                                                     for folder, count in k.OVERWORLD_KEY_REGIONS.items()}})
+
+
 @unittest.skipUnless(NUP, 'OOT_NUP absent')
 class NupTests(unittest.TestCase):
     @classmethod

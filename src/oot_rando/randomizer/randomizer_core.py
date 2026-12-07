@@ -760,6 +760,14 @@ def generate(nup_path, output, settings, progress=None, save_seed_id=None, saves
                     decompress(read(CHALLENGES), d),
                     lambda path: extra_raw.get(path) or read(path))
                 extra_raw.update(opened_flows)
+            if full.get('locked_doors') in ('overworld', 'all'):
+                from oot_rando.patching.locked_doors import apply_locked_doors, patch_all_banc_padlocks
+                _lock_info = {}
+                extra_raw.update(apply_locked_doors(
+                    lambda path: extra_raw[path] if path in extra_raw else read(path), full, lock_info=_lock_info))
+                extra_raw.update(patch_all_banc_padlocks(
+                    members,
+                    lambda path: extra_raw[path] if path in extra_raw else decompress(read(path), d), _lock_info))
         gamedata_source = extra_raw.get(GAMEDATA)
         if gamedata_source is None:
             gamedata_source = decompress(read(GAMEDATA), d)
@@ -1283,7 +1291,11 @@ def _build_full(nup, dictionaries_, members, settings, raw_maps, sources, read, 
         actor = placement.get('reward_actor', placement['after'])
         return canonical_of(actor) if is_derived(actor) else actor
 
-    key_items = {p['item'] for p in plan['placements'] if is_key_actor(_reward(p))}
+    from oot_rando.catalog.keys import OVERWORLD_KEY_REGIONS, ring_item, small_key_item
+    _ow_keys = ({ring_item(f) for f in OVERWORLD_KEY_REGIONS}
+                | {small_key_item(f) for f in OVERWORLD_KEY_REGIONS})
+    key_items = {p['item'] for p in plan['placements']
+                 if is_key_actor(_reward(p)) and p['item'] not in _ow_keys}
     # Received from other worlds too: the mailbox hands over the same actors.
     key_items = sorted(key_items | set(_mailbox_key_items(ap_records(settings))))
     plan['key_items'] = key_records(key_items)
@@ -1300,6 +1312,18 @@ def _build_full(nup, dictionaries_, members, settings, raw_maps, sources, read, 
         check_got_flags(key_modified[_GAMEDATA], plan['key_items'])
         modified.update(key_modified)
         new.update(key_new)
+    if settings.full is not None and settings.full.get('locked_doors') in ('overworld', 'all'):
+        from oot_rando.catalog.keys import OVERWORLD_KEY_REGIONS
+        from oot_rando.patching.key_adapter import overworld_key_specs
+        from oot_rando.patching.soul_adapter import build_item_files
+        use_ow_rings = settings.full.get('key_rings') in ('all', 'choose')
+        ow_specs = [spec for folder in OVERWORLD_KEY_REGIONS for spec in overworld_key_specs(folder, use_ow_rings)]
+        ow_messages = sorted(m for m in members if m.startswith('Mals/') and '.Product.110.' in m)
+        ow_mod, ow_new = build_item_files(
+            lambda path: modified[path] if path in modified else decompress(read(path), dictionaries_),
+            ow_specs, ow_messages)
+        modified.update(ow_mod)
+        new.update(ow_new)
     if settings.archipelago is not None:
         from oot_rando.archipelago.bridge import foreign_items
         from oot_rando.patching.ap_item import build_ap_files

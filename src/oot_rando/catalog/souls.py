@@ -105,7 +105,7 @@ REGION_CODES = {'BottomOfTheWell': 'Well', 'DeathMountainCrater': 'DMCrater', 'D
                 'DesertColossus': 'Colossus', 'GerudoFortress': 'GFortress', 'GerudoTrainingGround': 'GTG',
                 'InsideGanonCastle': 'GanonCastle', 'InsideJabuJabuBelly': 'JabuJabu',
                 'InsideTheDekuTree': 'DekuTree', 'SacredForestMeadow': 'SFMeadow',
-                'KakarikoVillage': 'Kakariko', 'HountedWasteland': 'Wasteland'}
+                'KakarikoVillage': 'Kakariko', 'HountedWasteland': 'Wasteland', 'TreasureChestGame': 'ChestGame'}
 
 
 def soul_actor(item):

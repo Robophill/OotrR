@@ -735,6 +735,70 @@
   "type": "SmallKey",
   "progression": true
  },
+  "Small Key (Kokiri Forest) ": {
+    "type": "SmallKey",
+    "progression": true
+  },
+  "Small Key Ring (Kokiri Forest) ": {
+    "type": "SmallKey",
+    "progression": true
+  },
+  "Small Key (Market) ": {
+    "type": "SmallKey",
+    "progression": true
+  },
+  "Small Key Ring (Market) ": {
+    "type": "SmallKey",
+    "progression": true
+  },
+  "Small Key (Treasure Chest Game) ": {
+    "type": "SmallKey",
+    "progression": true
+  },
+  "Small Key Ring (Treasure Chest Game) ": {
+    "type": "SmallKey",
+    "progression": true
+  },
+  "Small Key (Kakariko) ": {
+    "type": "SmallKey",
+    "progression": true
+  },
+  "Small Key Ring (Kakariko) ": {
+    "type": "SmallKey",
+    "progression": true
+  },
+  "Small Key (Lon Lon Ranch) ": {
+    "type": "SmallKey",
+    "progression": true
+  },
+  "Small Key Ring (Lon Lon Ranch) ": {
+    "type": "SmallKey",
+    "progression": true
+  },
+  "Small Key (Goron City) ": {
+    "type": "SmallKey",
+    "progression": true
+  },
+  "Small Key Ring (Goron City) ": {
+    "type": "SmallKey",
+    "progression": true
+  },
+  "Small Key (Zoras Domain) ": {
+    "type": "SmallKey",
+    "progression": true
+  },
+  "Small Key Ring (Zoras Domain) ": {
+    "type": "SmallKey",
+    "progression": true
+  },
+  "Small Key (Lake Hylia) ": {
+    "type": "SmallKey",
+    "progression": true
+  },
+  "Small Key Ring (Lake Hylia) ": {
+    "type": "SmallKey",
+    "progression": true
+  },
  "Buy Deku Nut (5)": {
   "type": "Shop",
   "progression": true

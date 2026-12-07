@@ -205,7 +205,7 @@ def actor_item(actor, folder):
         family = token_family(actor)
         if family:
             return family
-    if actor.startswith(('Item_KeyRing_', 'Item_BossKey_', 'Item_Map_', 'Item_Compass_')):
+    if actor.startswith(('Item_KeyRing_', 'Item_BossKey_', 'Item_Map_', 'Item_Compass_', 'Item_SmallKey_')):
         from oot_rando.catalog.keys import key_actor_item
         item = key_actor_item(actor)
         if item:
@@ -232,6 +232,11 @@ def item_actor(item, folder):
     if item.startswith('Small Key Ring ('):
         from oot_rando.catalog.keys import item_folder, ring_actor
         return ring_actor(item_folder(item))
+    if item.startswith('Small Key ('):
+        from oot_rando.catalog.keys import OVERWORLD_KEY_REGIONS, SHORT_FOLDER, item_folder
+        key_folder = item_folder(item)
+        if key_folder in OVERWORLD_KEY_REGIONS:
+            return f'Item_SmallKey_{SHORT_FOLDER.get(key_folder, key_folder)}_1'
     if item.startswith(('Map (', 'Compass (')):
         # Their own actor, credited wherever it is found (key_adapter).
         from oot_rando.catalog.keys import dungeon_item_actor

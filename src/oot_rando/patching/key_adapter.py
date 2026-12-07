@@ -36,7 +36,7 @@ locked doors seen in the maps): an extra key is harmless. Not validated in game.
 """
 import io
 
-from oot_rando.game.remake_world import FOLDER_DUNGEON
+from oot_rando.catalog.keys import KEY_REGION_NAMES as FOLDER_DUNGEON
 
 from oot_rando.catalog.keys import (  # noqa: F401  (moved to oot_rando.catalog.keys, re-exported)
     RING_PREFIX,
@@ -71,6 +71,7 @@ from oot_rando.catalog.keys import (  # noqa: F401  (moved to oot_rando.catalog.
     actor_folder,
     key_actor_item,
     is_key_actor,
+    OVERWORLD_KEY_REGIONS,
     TRACKED_BOSS_KEYS,
 )
 from oot_rando.formats.evfl_tools import params_by_event, parse_flow
@@ -146,6 +147,8 @@ def start_logic_items(options):
     items = {}
     if options.get('shuffle_smallkeys') == 'remove':
         items.update({small_key_item(folder): count for folder, count in RING_DUNGEONS.items()})
+        if options.get('locked_doors') in ('overworld', 'all'):
+            items.update({small_key_item(folder): count for folder, count in OVERWORLD_KEY_REGIONS.items()})
     if options.get('shuffle_bosskeys') == 'remove':
         items.update({f'Boss Key ({FOLDER_DUNGEON[folder]})': 1 for folder in BOSS_KEY_DUNGEONS})
     return items
@@ -367,3 +370,56 @@ def dungeon_keys(rows, snapshot):
             boss = bool(boss['all'] or bools.get(int(boss['hash'])) or boss_got)
         result.append((row['dungeon'], small, boss))
     return result
+
+
+def overworld_key_actors(folder):
+    """Returns the individual small key actor names for an overworld region."""
+    code = SHORT_FOLDER.get(folder, folder)
+    return [f'Item_SmallKey_{code}_{i}' for i in range(1, OVERWORLD_KEY_REGIONS[folder] + 1)]
+
+
+def overworld_key_texts(folder, is_ring_item, language):
+    """Returns localized item texts for an overworld key or key ring."""
+    name = FOLDER_DUNGEON[folder]
+    if 'fr' in language:      # fr, frFR, EUfr…
+        if is_ring_item:
+            return {'Name': f'Trousseau : {name}', 'Caption': f'Toutes les petites clés de {name}.',
+                    'GetMessage': f'Vous avez obtenu le trousseau de {name} !',
+                    'GetCaption': 'Ses portes verrouillées peuvent maintenant s’ouvrir.'}
+        return {'Name': f'Petite clé : {name}', 'Caption': f'Une petite clé de {name}.',
+                'GetMessage': f'Vous avez obtenu une petite clé de {name} !',
+                'GetCaption': 'Elle ouvre une porte verrouillée dans cette région.'}
+    if is_ring_item:
+        return {'Name': f'{name} Key Ring', 'Caption': f'All small keys for {name}.',
+                'GetMessage': f'You got the {name} Key Ring!',
+                'GetCaption': 'All locked doors in this region can now be opened.'}
+    return {'Name': f'{name} Small Key', 'Caption': f'A small key for {name}.',
+            'GetMessage': f'You got a {name} Small Key!',
+            'GetCaption': 'It opens a locked door in this region.'}
+
+
+def overworld_key_specs(folder, is_ring_item):
+    """Returns build_item_files actor specs for an overworld key or key ring."""
+    if is_ring_item:
+        actor = ring_actor(folder)
+        name = 'RandoKey_' + actor[len('Item_'):] + '.event.root'
+        return [{
+            'actor': actor,
+            'model': SMALL_KEY_MODEL,
+            'event_name': name,
+            'event_member': 'AI/' + name + '.ainb',
+            'event_ain': 'Work/AI/Root/Event/' + name + '.ain',
+            'texts': lambda lang, f=folder: overworld_key_texts(f, True, lang),
+        }]
+    specs = []
+    for actor in overworld_key_actors(folder):
+        name = 'RandoKey_' + actor[len('Item_'):] + '.event.root'
+        specs.append({
+            'actor': actor,
+            'model': SMALL_KEY_MODEL,
+            'event_name': name,
+            'event_member': 'AI/' + name + '.ainb',
+            'event_ain': 'Work/AI/Root/Event/' + name + '.ain',
+            'texts': lambda lang, f=folder: overworld_key_texts(f, False, lang),
+        })
+    return specs
