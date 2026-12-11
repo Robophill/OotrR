@@ -15,6 +15,8 @@ KIND_LABELS = {
     'npc': 'NPC', 'boss': 'Dungeon reward', 'bossheart': 'Boss heart container',
     'fairy': 'Great fairy', 'quest': 'Quest reward', 'scrub': 'Business scrub',
 }
+# Options shown in the header of the text spoiler, next to the seed (manifest settings).
+SUMMARY_OPTIONS = (('locked_doors', 'Locked Doors'), ('shuffle_smallkeys', 'Small Keys'))
 
 
 def find_spoiler(directory, extra_roots=()):
@@ -91,11 +93,12 @@ def load_report(directory, extra_roots=()):
         if checks.is_file():
             catalogue = {c['id']: c for c in json.loads(checks.read_text(encoding='utf-8'))['checks']}
             break
-    seed, trials = '', None
+    seed, trials, options = '', None, {}
     manifest = path.parent / 'manifest.json'
     if manifest.is_file():
         document = json.loads(manifest.read_text(encoding='utf-8'))
-        seed = document.get('settings', {}).get('seed', '')
+        options = document.get('settings') or {}
+        seed = options.get('seed', '')
         # Ganon's Castle trials to complete, when not all six (patching/ganon_trials.py).
         trials = ((document.get('skips') or {}).get('ganon_trials') or {}).get('required')
     rows, renamed = [], {}
@@ -131,7 +134,18 @@ def load_report(directory, extra_roots=()):
               'path': str(path)}
     if trials is not None:
         report['trials'] = list(trials)
+    summary = {label: _option_value(options[name]) for name, label in SUMMARY_OPTIONS if name in options}
+    if summary:
+        report['summary'] = summary
     return report
+
+
+def _option_value(value):
+    """Option value as shown in the spoiler header: 'any_dungeon' → 'Any Dungeon', lists joined."""
+    if isinstance(value, (list, tuple)):
+        return ', '.join(str(item) for item in value) or 'none'
+    text = str(value).strip()
+    return text.replace('_', ' ').title() if text else 'Vanilla'
 
 
 def render_text(report):
@@ -145,6 +159,8 @@ def render_text(report):
         lines += ['Preserved green rupee: ' + ' | '.join([*resources, actor_hash]), '']
     if 'trials' in report:
         lines[-1:-1] = ["Ganon's Castle trials: " + (', '.join(report['trials']) or 'none (skipped)')]
+    for label, value in (report.get('summary') or {}).items():
+        lines[-1:-1] = [f'{label}: {_option_value(value)}']
     if report['playthrough']:
         lines += ['PROGRESSION PLAYTHROUGH', '-' * 40]
         for sphere in report['playthrough']:

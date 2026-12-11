@@ -26,10 +26,13 @@ def _padlock_ids(key):
     digest = hashlib.sha256(f'oot-rando/padlock/{key}'.encode()).digest()
     h64 = int.from_bytes(digest[:8], 'little') | (1 << 63)
     srt = int.from_bytes(digest[8:12], 'little')
-    inst = f'Obj_HrlCity_Shop_DoorChainLock_A_01_{h64 & 0xffff:04x}'
+    inst = f'Obj_DoorChainLock_A_01_{h64 & 0xffff:04x}'
     return h64, srt, inst
 
 
+def unlock_flag(lock_inst):
+    return f'IsUnlock.{lock_inst}'
+
 def lock_door_ainb(raw, key_flags, ring_flag, door_index=1, input_name='DoSendAttention', lock_info=None):
     if isinstance(key_flags, str):
         key_flags = [key_flags]
@@ -111,7 +114,8 @@ def lock_door_ainb(raw, key_flags, ring_flag, door_index=1, input_name='DoSendAt
                 {'Name': 'UpdateOnce', 'Default Value': False, 'Node Index': -1, 'Output Index': 0, 'Flags': ['Uses Default', 'Is Output']}
             ]}, 'Outputs': {'Bool': [{'Name': 'False', 'Is Output': False}, {'Name': 'True', 'Is Output': True}]}},
             'XLink Actions': [], 'Plugs': {'Generic': [{'Node Index': cmp_idx, 'Name': 'BoolMulti'}]}
-        })
+        })
+        gate_node, gate_out = or_idx, 1
         door_inst = _door_instance_name(nodes)
         if door_inst:
             gyaml = door_inst.rsplit('_', 1)[0]
@@ -119,44 +123,34 @@ def lock_door_ainb(raw, key_flags, ring_flag, door_index=1, input_name='DoSendAt
             if lock_info is not None:
                 slot = sum(1 for (g, _) in lock_info if g == gyaml)
             h64, srt, lock_inst = _padlock_ids(f'{gyaml}#{slot}')
+            flag_name = unlock_flag(lock_inst)
             if lock_info is not None:
-                lock_info[(gyaml, slot)] = (h64, srt)
-            inv_idx = len(nodes)
+                lock_info[(gyaml, slot)] = (h64, srt, lock_inst, list(key_flags), ring_flag, door_index)
+
+            saved_idx = len(nodes)
             nodes.append({
-                'Node Type': 'UserDefined', 'Node Index': inv_idx, 'Name': 'OperateInvertBool',
-                'GUID': str(uuid.uuid5(uuid.NAMESPACE_URL, f'oot-rando/locked-door/{door_inst}/inv')),
-                'Flags': ['Is Query'], 'Queries': [or_idx], 'Attachments': [], 'Properties': {},
-                'Parameters': {'Inputs': {'Bool': [
-                    {'Name': 'Bool', 'Default Value': False, 'Node Index': or_idx, 'Output Index': 1, 'Flags': []}]},
-                    'Outputs': {'Bool': [{'Name': 'Bool', 'Is Output': True}]}},
-                'XLink Actions': [], 'Plugs': {'Generic': [{'Node Index': or_idx, 'Name': 'Bool'}]}
+                'Node Type': 'UserDefined', 'Node Index': saved_idx, 'Name': 'HoldGameDataGetBoolSimple',
+                'GUID': str(uuid.uuid5(uuid.NAMESPACE_URL, f'oot-rando/locked-door/{door_inst}/saved-unlock')),
+                'Flags': ['Is Query'], 'Queries': [], 'Attachments': [], 'Properties': {},
+                'Parameters': {'Inputs': {
+                    'Int': [{'Name': 'GameDataArrayIndex', 'Default Value': -1, 'Node Index': -1, 'Output Index': 0, 'Flags': ['Uses Default', 'Is Output']}],
+                    'String': [{'Name': 'GameDataNameBool', 'Default Value': flag_name, 'Node Index': -1, 'Output Index': 0, 'Flags': ['Uses Default']}]
+                }, 'Outputs': {'Bool': [{'Name': 'Bool', 'Is Output': True}]}},
+                'XLink Actions': [], 'Plugs': {}
             })
-            lock_idx = len(nodes)
-            nodes.append({
-                'Node Type': 'UserDefined', 'Node Index': lock_idx, 'Name': 'ActorLogicSimpleActor',
-                'GUID': str(uuid.uuid5(uuid.NAMESPACE_URL, f'oot-rando/locked-door/{door_inst}/padlock')),
-                'Flags': ['Is Query'], 'Queries': [inv_idx, or_idx], 'Attachments': [],
-                'Properties': {'String': [{'Name': 'InstanceName', 'Default Value': lock_inst, 'Flags': []}]},
-                'Parameters': {'Inputs': {'Bool': [
-                    {'Name': 'Logic_Create', 'Default Value': True, 'Node Index': inv_idx, 'Output Index': 0, 'Flags': []},
-                    {'Name': 'Logic_Delete', 'Default Value': False, 'Node Index': or_idx, 'Output Index': 1, 'Flags': []},
-                    {'Name': 'RespawnTrigger', 'Default Value': False, 'Node Index': -1, 'Output Index': 0, 'Flags': ['Uses Default', 'Is Output']}
-                ]}, 'Outputs': {'Bool': [{'Name': 'Dead', 'Is Output': False}, {'Name': 'Logic_Alive', 'Is Output': False}]}},
-                'XLink Actions': [], 'Plugs': {'Generic': [
-                    {'Node Index': inv_idx, 'Name': 'Logic_Create'}, {'Node Index': or_idx, 'Name': 'Logic_Delete'}]}
-            })
+            gate_node, gate_out = saved_idx, 0
 
         orig_node, orig_out = target_entry.get('Node Index', -1), target_entry.get('Output Index', 0)
-        final_node, final_out = or_idx, 1
+        final_node, final_out = gate_node, gate_out
         if orig_node >= 0:
             and_idx = len(nodes)
             nodes.append({
                 'Node Type': 'UserDefined', 'Node Index': and_idx, 'Name': 'OperateAND',
                 'GUID': str(uuid.uuid5(uuid.NAMESPACE_URL, f'oot-rando/locked-door/{ring_flag}/{door_index}/and')),
-                'Flags': ['Is Query'], 'Queries': [orig_node, or_idx], 'Attachments': [], 'Properties': {},
+                'Flags': ['Is Query'], 'Queries': [orig_node, gate_node], 'Attachments': [], 'Properties': {},
                 'Parameters': {'Inputs': {'Bool': [
                     {'Name': 'BoolMulti', 'Default Value': False, 'Sources': [
-                        {'Node Index': orig_node, 'Output Index': orig_out, 'Flags': []}, {'Node Index': or_idx, 'Output Index': 1, 'Flags': []}]},
+                        {'Node Index': orig_node, 'Output Index': orig_out, 'Flags': []}, {'Node Index': gate_node, 'Output Index': gate_out, 'Flags': []}]},
                     {'Name': 'UpdateOnce', 'Default Value': False, 'Node Index': -1, 'Output Index': 0, 'Flags': ['Uses Default', 'Is Output']}
                 ]}, 'Outputs': {'Bool': [{'Name': 'False', 'Is Output': False}, {'Name': 'True', 'Is Output': True}]}},
                 'XLink Actions': [], 'Plugs': {'Generic': [{'Node Index': orig_node, 'Name': 'BoolMulti'}]}
@@ -178,7 +172,6 @@ def lock_door_ainb(raw, key_flags, ring_flag, door_index=1, input_name='DoSendAt
             generic_plugs.append({'Node Index': final_node, 'Name': input_name})
 
     return _ainb_edit(raw, edit)
-
 
 OVERWORLD_DOOR_MODULES = {
     'Logic/Obj_Door_ShopAnything_657f.logic.module.ainb': ('Market', 1, 'DoSendAttention'),
@@ -206,9 +199,8 @@ OVERWORLD_DOOR_MODULES = {
     'Logic/KokiriForest_Adult_Level_All_01_4953.logic.module.ainb': ('KokiriForest', 2, 'DoSendAttention'),
     'Logic/KokiriForest_Adult_Level_All_01_bb50.logic.module.ainb': ('KokiriForest', 3, 'DoSendAttention'),
     'Logic/KokiriForest_Adult_Level_All_01_f57f.logic.module.ainb': ('KokiriForest', 4, 'DoSendAttention'),
-}
-
-
+}
+
 def apply_locked_doors(read_module, options, lock_info=None):
     if options.get('locked_doors', 'off') not in ('overworld', 'all'):
         return {}
@@ -219,42 +211,41 @@ def apply_locked_doors(read_module, options, lock_info=None):
             results[path] = lock_door_ainb(read_module(path), key_flags, ring_flag, door_index, input_name, lock_info=lock_info)
     return results
 
-
-# (rot_mode, lx, ly, lz) per door gyaml.
-# rot_mode: 'npc' -> -ry + pi | 'shop' -> ry + pi | 'default' -> -ry if flipped (|rx|>2 & |rz|>2) else ry
 PADLOCK_OFFSETS: dict[str, tuple[str, float, float, float]] = {
-    'Obj_Door_NPCHouseA': ('npc', -0.725, 0.0, 0.06),
-    'Obj_Door_ShopTreasureBox': ('shop', 0.725, 0.0, -0.02),
-    'Obj_Door_ShopBombChu': ('shop', -0.725, 0.0, -0.02),
-    'Obj_Door_ShopHitTarget': ('default', 0.725, 0.0, -0.04),
-    'Obj_Door_ShopHitTarget_Kakariko': ('default', 0.725, 0.0, -0.04),
-    'Obj_Kakariko_Door_A_08': ('default', -0.725, 0.0, 0.04),
-    'Obj_Kakariko_Door_A_06': ('default', -0.725, 0.0, 0.06),
+    'Obj_Door_NPCHouseA': ('inv_yaw_flip', -0.725, 0.0, 0.06),
+    'Obj_Door_ShopTreasureBox': ('yaw_flip', 0.725, 0.0, -0.02),
+    'Obj_Door_ShopBombChu': ('yaw_flip', -0.725, 0.0, -0.02),
+    'Obj_Door_ShopHitTarget': ('front', 0.725, 0.0, -0.04),
+    'Obj_Door_ShopHitTarget_Kakariko': ('front', 0.725, 0.0, -0.04),
+    'Obj_Kakariko_Door_A_08': ('yaw_flip', 0.725, 0.0, 0.22),
+    'Obj_Kakariko_Door_A_09': ('yaw_flip', 0.725, 0.0, 0.22),
+    'Obj_Kakariko_Door_A_06': ('yaw_flip', 0.725, 0.0, 0.22),
+    'Obj_Kakariko_Door_A_07': ('yaw_flip', 0.725, 0.0, 0.22),
+    'Obj_Kakariko_Door_A_02': ('yaw_flip', 0.725, 0.0, 0.22),
+    'Obj_LonLon_Door_A_01': ('yaw_flip', 0.725, 0.0, 0.22),
+    'Obj_LakeHrl_Door_B_01': ('yaw_flip', 0.725, 0.0, 0.22),
+    'Obj_Kokiri_Door_A_03': ('front', -0.85, -0.30, -0.02),
 }
-DEFAULT_PADLOCK_OFFSET: tuple[str, float, float, float] = ('default', -0.725, 0.0, -0.02)
-
+DEFAULT_PADLOCK_OFFSET: tuple[str, float, float, float] = ('front', -0.725, 0.0, -0.02)
 
 def _padlock_transform(rx: float, ry: float, rz: float, gyaml: str) -> tuple[list[float], float, float, float]:
-    """Return ``(rotate, lx, ly, lz)`` for a padlock attached to ``gyaml``."""
     mode, lx, ly, lz = PADLOCK_OFFSETS.get(gyaml, DEFAULT_PADLOCK_OFFSET)
-    if mode == 'npc':
+    flipped = abs(rx) > 2.0 and abs(rz) > 2.0
+    if mode == 'inv_yaw_flip':
         out_ry = -ry + math.pi
-    elif mode == 'shop':
+    elif mode == 'yaw_flip':
         out_ry = ry + math.pi
-    elif abs(rx) > 2.0 and abs(rz) > 2.0:
+    elif flipped:
         out_ry = -ry
     else:
         out_ry = ry
+    if gyaml == 'Obj_Kokiri_Door_A_03' and flipped:
+        lx = -0.85
+        lz = 0.02
+        out_ry = -ry + math.pi
     return [0.0, out_ry, 0.0], lx, ly, lz
 
-
 def patch_banc_padlocks(raw_byml, lock_info, path='', seen=None):
-    """Add padlock actors to a BANC document for every entry in ``lock_info``.
-
-    ``seen`` maps a door ``gyaml`` to the next slot to assign. Pass a single dict
-    across several BANC documents to keep slot numbering global, matching the
-    sequence ``lock_door_ainb`` records into ``lock_info``.
-    """
     if not lock_info:
         return None
     doc = byml_codec.load(raw_byml)
@@ -269,15 +260,14 @@ def patch_banc_padlocks(raw_byml, lock_info, path='', seen=None):
         if 'Hash' not in a or 'Gyaml' not in a or 'Translate' not in a:
             continue
         gyaml = a['Gyaml']
-        if gyaml == 'Obj_Kakariko_Door_A_09' and 'Adult' in path:
-            gyaml = 'Obj_Kakariko_Door_A_08'
-        elif gyaml == 'Obj_Kakariko_Door_A_08':
-            continue
+        lock_gyaml = 'Obj_Kakariko_Door_A_08' if gyaml == 'Obj_Kakariko_Door_A_09' else gyaml
         slot = seen.get(gyaml, 0)
-        if (gyaml, slot) not in lock_info:
+        entry = lock_info.get((lock_gyaml, slot))
+        if entry is None:
             continue
         seen[gyaml] = slot + 1
-        h64, srt = lock_info[(gyaml, slot)]
+        h64, srt = entry[0], entry[1]
+        lock_inst = entry[2] if len(entry) > 2 else f'Obj_DoorChainLock_A_01_{h64 & 0xffff:04x}'
         if h64 in existing_hashes:
             continue
         raw_rot = a.get('Rotate')
@@ -288,28 +278,266 @@ def patch_banc_padlocks(raw_byml, lock_info, path='', seen=None):
         dy = ly
         dz = -math.sin(ry) * lx + math.cos(ry) * lz
         tx, ty, tz = a['Translate']
+        pos = [float(tx) + dx, float(ty) + dy, float(tz) + dz]
+        region_tag = path.split('/')[1] if (path and len(path.split('/')) > 2) else ''
         actors.append({
             'Bakeable': True,
-            'Gyaml': 'Obj_HrlCity_Shop_DoorChainLock_A_01',
+            'Gyaml': 'Obj_DoorChainLock_A_01',
             'Hash': U64(h64),
+            'InstanceName': lock_inst,
             'Phive': {'Placement': {'ID': U64(h64)}},
+            'Presence': {'FlagName': unlock_flag(lock_inst), 'IsCheckLazy': True, 'IsNegation': True},
             'Rotate': rot,
             'SRTHash': U32(srt),
-            'Translate': [float(tx) + dx, float(ty) + dy, float(tz) + dz],
+            'Translate': pos,
         })
+        if len(entry) >= 6:
+            lock_info.setdefault('_regions', {}).setdefault(region_tag, []).append((lock_inst, entry[3], entry[4]))
         existing_hashes.add(h64)
         added = True
     return byml_codec.dump(doc) if added else None
 
+def _scene_era_key(path):
+    stem = path.rsplit('/', 1)[-1].replace('.bcett.byml.zs', '')
+    for suffix in ('_Static', '_Dynamic'):
+        if stem.endswith(suffix):
+            stem = stem[: -len(suffix)]
+            break
+    era = ''
+    for variant in ('Adult_Alternative', 'Adult', 'Child'):
+        if stem.endswith(f'_{variant}'):
+            era = variant
+            stem = stem[: -len(f'_{variant}')]
+            break
+    return (stem, era)
 
 def patch_all_banc_padlocks(members, read_raw, lock_info):
     if not lock_info:
         return {}
     patched = {}
-    seen = {}
+    seen_by_group: dict[tuple[str, str], dict] = {}
     for path in members:
-        if path.startswith('Banc/') and path.endswith('.bcett.byml.zs'):
-            out = patch_banc_padlocks(read_raw(path), lock_info, path=path, seen=seen)
-            if out is not None:
-                patched[path] = out
-    return patched
+        if not (path.startswith('Banc/') and path.endswith('.bcett.byml.zs')):
+            continue
+        if path.endswith('/KokiriForest_Adult_Dynamic.bcett.byml.zs'):
+            continue
+        group_key = _scene_era_key(path)
+        if group_key not in seen_by_group:
+            seen = {}
+            if group_key[1] == 'Adult' and ('Obj_LakeHrl_Door_B_01', 1) in lock_info:
+                seen['Obj_LakeHrl_Door_B_01'] = 1
+            seen_by_group[group_key] = seen
+        out = patch_banc_padlocks(read_raw(path), lock_info, path=path, seen=seen_by_group[group_key])
+        if out is not None:
+            patched[path] = out
+    return patched
+
+def build_padlock_pack(read_raw):
+    """Center the A-button attention zone on Obj_DoorChainLock_A_01 for overworld doors."""
+    from oot_rando.formats.inspect_resources import sarc
+    pack_path = 'Pack/Actor/Obj_DoorChainLock_A_01.pack.zs'
+    files = sarc(read_raw(pack_path))
+    changed = False
+    for member in sorted(files):
+        if not (member.startswith('Attention/ClientParam/') and member.endswith('.bgyml')):
+            continue
+        doc = byml_codec.load(files[member])
+        for check in doc.get('root', {}).get('CheckList', ()):
+            if 'CheckTypeAngle' in check:
+                check['CheckTypeAngle']['Angle'] = 180.0
+            box = check.get('CheckTypeAreaBox')
+            if isinstance(box, dict):
+                if 'Offset' in box:
+                    box['Offset']['X'] = 0.0
+                if 'ModelMax' in box:
+                    box['ModelMax']['X'] = 0.65
+                    box['ModelMax']['Z'] = 0.35
+                if 'ModelMin' in box:
+                    box['ModelMin']['X'] = -0.65
+                    box['ModelMin']['Z'] = -0.35
+                if 'AttentionMax' in box:
+                    box['AttentionMax']['Z'] = 0.35
+                if 'AttentionMin' in box:
+                    box['AttentionMin']['Z'] = -0.35
+        files[member] = byml_codec.dump(doc)
+        changed = True
+    return {pack_path: byml_codec.build_sarc(files)} if changed else {}
+
+def _str_eq_node(idx, node_a, out_a, literal, tag):
+    return {
+        'Node Type': 'UserDefined', 'Node Index': idx, 'Name': 'QueryMathEqualString',
+        'GUID': str(uuid.uuid5(uuid.NAMESPACE_URL, f'oot-rando/chainlock-ai/{tag}/eq')),
+        'Flags': ['Is Query'], 'Queries': [node_a], 'Attachments': [],
+        'Properties': {'Bool': [{'Name': 'OutputOnlyOnEnter', 'Default Value': False, 'Flags': []}]},
+        'Parameters': {'Inputs': {'String': [
+            {'Name': 'StringA', 'Default Value': '', 'Node Index': node_a, 'Output Index': out_a, 'Flags': []},
+            {'Name': 'StringB', 'Default Value': literal, 'Node Index': -1, 'Output Index': 0, 'Flags': ['Uses Default']}
+        ]}, 'Outputs': {'Bool': [{'Name': 'Bool', 'Is Output': True}]}},
+        'XLink Actions': [], 'Plugs': {'String': [{'Node Index': node_a, 'Name': 'StringA'}]}
+    }
+
+def _gd_bool_node(idx, flag_name, tag):
+    return {
+        'Node Type': 'UserDefined', 'Node Index': idx, 'Name': 'QueryGetGameDataBool',
+        'GUID': str(uuid.uuid5(uuid.NAMESPACE_URL, f'oot-rando/chainlock-ai/{tag}/gd')),
+        'Flags': ['Is Query'], 'Queries': [], 'Attachments': [],
+        'Properties': {'Bool': [
+            {'Name': 'DispError', 'Default Value': False, 'Flags': []},
+            {'Name': 'OutputOnlyOnEnter', 'Default Value': False, 'Flags': []}
+        ]},
+        'Parameters': {'Inputs': {
+            'Int': [{'Name': 'GameDataIndex', 'Default Value': -1, 'Node Index': -1, 'Output Index': 0, 'Flags': ['Uses Default', 'Is Output']}],
+            'String': [{'Name': 'GameDataName', 'Default Value': flag_name, 'Node Index': -1, 'Output Index': 0, 'Flags': ['Uses Default']}],
+            'Pointer': [{'Name': 'ParentStruct', 'Classname': 'const void', 'Default Value': None, 'Node Index': -1, 'Output Index': 0, 'Flags': ['Uses Default', 'Is Output']}]
+        }, 'Outputs': {'Bool': [{'Name': 'Value', 'Is Output': True}]}},
+        'XLink Actions': [], 'Plugs': {}
+    }
+
+def _and_node(idx, na, oa, nb, ob, tag):
+    return {
+        'Node Type': 'UserDefined', 'Node Index': idx, 'Name': 'QueryLogicalConjunction',
+        'GUID': str(uuid.uuid5(uuid.NAMESPACE_URL, f'oot-rando/chainlock-ai/{tag}/and')),
+        'Flags': ['Is Query'], 'Queries': [na, nb], 'Attachments': [],
+        'Properties': {'Bool': [{'Name': 'OutputOnlyOnEnter', 'Default Value': False, 'Flags': []}]},
+        'Parameters': {'Inputs': {'Bool': [
+            {'Name': 'ValueA', 'Default Value': False, 'Node Index': na, 'Output Index': oa, 'Flags': []},
+            {'Name': 'ValueB', 'Default Value': False, 'Node Index': nb, 'Output Index': ob, 'Flags': []}
+        ]}, 'Outputs': {'Bool': [{'Name': 'Result', 'Is Output': True}]}},
+        'XLink Actions': [], 'Plugs': {'Generic': [{'Node Index': na, 'Name': 'ValueA'}, {'Node Index': nb, 'Name': 'ValueB'}]}
+    }
+
+def _or_node(idx, na, oa, nb, ob, tag):
+    return {
+        'Node Type': 'UserDefined', 'Node Index': idx, 'Name': 'QueryLogicalDisjunction',
+        'GUID': str(uuid.uuid5(uuid.NAMESPACE_URL, f'oot-rando/chainlock-ai/{tag}/or')),
+        'Flags': ['Is Query'], 'Queries': [na, nb], 'Attachments': [],
+        'Properties': {'Bool': [{'Name': 'OutputOnlyOnEnter', 'Default Value': False, 'Flags': []}]},
+        'Parameters': {'Inputs': {'Bool': [
+            {'Name': 'ValueA', 'Default Value': False, 'Node Index': na, 'Output Index': oa, 'Flags': []},
+            {'Name': 'ValueB', 'Default Value': False, 'Node Index': nb, 'Output Index': ob, 'Flags': []}
+        ]}, 'Outputs': {'Bool': [{'Name': 'Result', 'Is Output': True}]}},
+        'XLink Actions': [], 'Plugs': {'Generic': [{'Node Index': na, 'Name': 'ValueA'}, {'Node Index': nb, 'Name': 'ValueB'}]}
+    }
+
+def build_padlock_ai_pack(read_raw, lock_info):
+    """Wire AI/DoorChainLock.root.ainb so overworld padlocks show A at close range, pop open & fade out, and unlock the door."""
+    if not lock_info:
+        return {}, {}
+    import copy
+    from oot_rando.formats.inspect_resources import sarc
+
+    regions = lock_info.get('_regions') or {}
+    if not regions:
+        for k, e in lock_info.items():
+            if not isinstance(k, tuple) or len(e) < 6:
+                continue
+            regions.setdefault('Overworld', []).append((e[2], e[3], e[4]))
+    if not regions:
+        return {}, {}
+
+    ai_pack_path = 'Pack/AI.Global.Product.111.pack.zs'
+    ai_files = sarc(read_raw(ai_pack_path))
+    base_ai = ai_files.get('AI/DoorChainLock.root.ainb')
+    if base_ai is None:
+        return {}, {}
+
+    seen_flags = []
+    all_entries = []
+    for entries in regions.values():
+        for lock_inst, key_flags, ring_flag in entries:
+            all_entries.append(lock_inst)
+            for f in [ring_flag] + list(key_flags):
+                if f and f not in seen_flags:
+                    seen_flags.append(f)
+    if not seen_flags:
+        return {}, {}
+
+    def edit(nodes):
+        nodes[20]['Plugs']['Child'] = [c for c in nodes[20]['Plugs'].get('Child', []) if c.get('Node Index') != 21]
+        flag_nodes = []
+        for fi, fn in enumerate(seen_flags):
+            idx = len(nodes)
+            nodes.append(_gd_bool_node(idx, fn, f'key-{fi}'))
+            flag_nodes.append(idx)
+
+        any_key = (flag_nodes[0], 0)
+        for fi, f_idx in enumerate(flag_nodes[1:], 1):
+            or_idx = len(nodes)
+            nodes.append(_or_node(or_idx, any_key[0], any_key[1], f_idx, 0, f'anykey-{fi}'))
+            any_key = (or_idx, 0)
+
+        n53 = nodes[53]
+        n53['Parameters']['Inputs']['Bool'][0]['Sources'] = [{'Node Index': any_key[0], 'Output Index': any_key[1], 'Flags': []}]
+        n53['Queries'] = [any_key[0]]
+        n53['Plugs']['Generic'] = [{'Node Index': any_key[0], 'Name': 'MultiBool'}]
+
+        press_idx = len(nodes)
+        nodes.append(_and_node(press_idx, any_key[0], any_key[1], 35, 0, 'press-unlock'))
+
+        n41 = nodes[41]
+        n41['Parameters']['Inputs']['Bool'][0] = {'Name': 'ValueA', 'Default Value': False, 'Node Index': press_idx, 'Output Index': 0, 'Flags': []}
+        n41['Parameters']['Inputs']['Bool'][1] = {'Name': 'ValueB', 'Default Value': True, 'Node Index': -1, 'Output Index': 0, 'Flags': ['Uses Default']}
+        n41['Queries'] = [press_idx]
+        n41['Plugs']['Generic'] = [{'Node Index': press_idx, 'Name': 'ValueA'}]
+
+        ev_idx = len(nodes)
+        nodes.append({
+            'Node Type': 'UserDefined', 'Node Index': ev_idx,
+            'Name': 'OneShotEventMemberRequestEventByEventName',
+            'GUID': str(uuid.uuid5(uuid.NAMESPACE_URL, 'oot-rando/chainlock-ai/request-unlock-flow')),
+            'Flags': [], 'Queries': [], 'Attachments': [],
+            'Properties': {'Bool': [{'Name': 'ExecuteEveryFrame', 'Default Value': False, 'Flags': []}]},
+            'Parameters': {'Inputs': {
+                'Bool': [{'Name': 'NoStarter', 'Default Value': False, 'Node Index': -1, 'Output Index': 0, 'Flags': ['Uses Default', 'Is Output']}],
+                'String': [{'Name': 'EventName', 'Default Value': 'Common_Dungeon_OpenDoorChainLockMove<RandoOverworld_UnlockChain>', 'Node Index': -1, 'Output Index': 0, 'Flags': ['Uses Default']}]
+            }, 'Outputs': {'Bool': [{'Name': 'IsSuccess', 'Is Output': False}]}},
+            'XLink Actions': [], 'Plugs': {}
+        })
+        nodes[14]['Plugs']['Child'].append({'Node Index': ev_idx, 'Name': ''})
+
+        for idx_i, lock_inst in enumerate(all_entries):
+            set_idx = len(nodes)
+            set_node = copy.deepcopy(nodes[16])
+            set_node['Node Index'] = set_idx
+            set_node['GUID'] = str(uuid.uuid5(uuid.NAMESPACE_URL, f'oot-rando/chainlock-ai/set-{idx_i}-{lock_inst}'))
+            set_node['Queries'] = []
+            set_node['Plugs'] = {}
+            set_node['Properties']['Bool'][0]['Default Value'] = False
+            set_node['Parameters']['Inputs']['String'][0] = {
+                'Name': 'GameDataName', 'Default Value': f'IsUnlock.{lock_inst}',
+                'Node Index': -1, 'Output Index': 0, 'Flags': ['Uses Default']
+            }
+            set_node['Parameters']['Inputs']['Pointer'][0] = {
+                'Name': 'ParentStruct', 'Classname': 'const void', 'Default Value': None,
+                'Node Index': -1, 'Output Index': 0, 'Flags': ['Uses Default', 'Is Output']
+            }
+            nodes.append(set_node)
+            nodes[14]['Plugs']['Child'].append({'Node Index': set_idx, 'Name': ''})
+
+    ai_files['AI/DoorChainLock.root.ainb'] = _ainb_edit(base_ai, edit)
+    return {ai_pack_path: byml_codec.build_sarc(ai_files)}, {}
+
+
+def build_padlock_unlock_flow(raw):
+    """Add RandoOverworld_UnlockChain entry point calling only Event17 (EventDoorUnlockChain)."""
+    import copy
+    import evfl
+    from evfl.util import make_index, make_rindex
+    from oot_rando.patching.story_fixes import _Chart
+
+    chart = _Chart(raw)
+    if any(ep.name == 'RandoOverworld_UnlockChain' for ep in chart.chart.entry_points):
+        return raw
+    src = chart.event('Event17', 'ActionEvent')
+    cloned = copy.deepcopy(src)
+    cloned.name = 'RandoOverworld_UnlockChainEvent'
+    cloned.data.actor = make_rindex(src.data.actor.v)
+    cloned.data.actor_action = make_rindex(src.data.actor_action.v)
+    cloned.data.nxt = make_index(None)
+    chart.chart.events.append(cloned)
+    chart.expected['RandoOverworld_UnlockChainEvent'] = dict(cloned.data.params.data) if cloned.data.params else {}
+    ep = evfl.EntryPoint('RandoOverworld_UnlockChain')
+    ep.main_event = make_index(cloned)
+    chart.chart.entry_points.append(ep)
+    out, _ = chart.write()
+    return out

@@ -63,6 +63,54 @@ class SpoilerReportTests(unittest.TestCase):
             self.assertIn('Map.bcett.byml.zs', text)
             self.assertIn('123', text)
 
+    def test_report_header_shows_seed_name_and_identity(self):
+        with tempfile.TemporaryDirectory() as directory:
+            seed = Path(directory) / 'OoT_Randomizer_x'
+            self.make_seed(seed)
+            report = spoiler_report.load_report(seed)
+            lines = spoiler_report.render_text(report).splitlines()
+            self.assertEqual(lines[0], 'OoT Randomizer — spoiler')
+            self.assertEqual(lines[1], '=' * 40)
+            self.assertEqual(lines[2], 'Seed: seedname')
+            self.assertEqual(lines[3], 'Identity: ' + 'a' * 16)
+
+    def test_render_text_groups_locations_under_zone_headers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            spoiler = {'seed_id': 'b' * 64, 'placements': [
+                {'id': 'DeathMountain#1', 'location': 'DM Child', 'item': 'Bow',
+                 'actor': 'Item_Bow', 'before': 'TBox_Rupee_Green', 'source': 'chest', 'sphere': 1,
+                 'category': 'full_chests'},
+                {'id': 'DeathMountain#2', 'location': 'DM Adult', 'item': 'Slingshot',
+                 'actor': 'Item_Slingshot', 'before': 'TBox_Rupee_Red', 'source': 'chest', 'sphere': 2,
+                 'category': 'full_chests'},
+                {'id': 'KokiriForest#1', 'location': 'KF Midos Top Left Chest', 'item': 'Hookshot',
+                 'actor': 'Item_Hookshot', 'before': 'TBox_Rupee_Green', 'source': 'chest', 'sphere': 3,
+                 'category': 'full_chests'}],
+                'playthrough': []}
+            checks = {'checks': [
+                {'id': 'DeathMountain#1', 'zone': 'DeathMountain', 'region': 'Death Mountain Trail',
+                 'name': 'DM Child'},
+                {'id': 'DeathMountain#2', 'zone': 'DeathMountain', 'region': 'Death Mountain Trail',
+                 'name': 'DM Adult'},
+                {'id': 'KokiriForest#1', 'zone': 'KokiriForest', 'region': 'Kokiri Forest',
+                 'name': 'KF Midos Top Left Chest'}]}
+            (path / 'spoiler.json').write_text(json.dumps(spoiler), encoding='utf-8')
+            (path / 'checks.json').write_text(json.dumps(checks), encoding='utf-8')
+            text = spoiler_report.render_text(spoiler_report.load_report(path))
+            lines = text.splitlines()
+            # One header per zone, in the order the rows were sorted by region.
+            self.assertEqual([line for line in lines if line.startswith('[')],
+                             ['[Death Mountain Trail]', '[Kokiri Forest]'])
+            # Each location is listed under its zone with its item name. Progressive
+            # items keep their full name and the replaced vanilla reward is appended.
+            self.assertIn('  DM Adult [Chest]: Slingshot / Bullet Bag  (sphere 2)'
+                          '  — originally: Red Rupee', lines)
+            self.assertIn('  DM Child [Chest]: Bow / Quiver  (sphere 1)'
+                          '  — originally: Green Rupee', lines)
+            self.assertIn('  KF Midos Top Left Chest [Chest]: Hookshot  (sphere 3)'
+                          '  — originally: Green Rupee', lines)
+
     def test_cosmetic_pot_replacement_keeps_its_source_type(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)

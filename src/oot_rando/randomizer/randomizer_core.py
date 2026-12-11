@@ -760,17 +760,36 @@ def generate(nup_path, output, settings, progress=None, save_seed_id=None, saves
                     decompress(read(CHALLENGES), d),
                     lambda path: extra_raw.get(path) or read(path))
                 extra_raw.update(opened_flows)
-            if full.get('locked_doors') in ('overworld', 'all'):
-                from oot_rando.patching.locked_doors import apply_locked_doors, patch_all_banc_padlocks
+            _padlock_new = {}
+            if options.get('locked_doors') in ('overworld', 'all'):
+                from oot_rando.patching.locked_doors import apply_locked_doors, build_padlock_pack, patch_all_banc_padlocks
+                extra_raw.update(build_padlock_pack(lambda path: extra_raw[path] if path in extra_raw else decompress(read(path), d)))
                 _lock_info = {}
                 extra_raw.update(apply_locked_doors(
-                    lambda path: extra_raw[path] if path in extra_raw else read(path), full, lock_info=_lock_info))
+                    lambda path: extra_raw[path] if path in extra_raw else read(path), options, lock_info=_lock_info))
                 extra_raw.update(patch_all_banc_padlocks(
                     members,
                     lambda path: extra_raw[path] if path in extra_raw else decompress(read(path), d), _lock_info))
+                from oot_rando.patching.locked_doors import build_padlock_ai_pack
+                _ai_mod, _ai_new = build_padlock_ai_pack(
+                    lambda path: extra_raw[path] if path in extra_raw else decompress(read(path), d), _lock_info)
+                extra_raw.update(_ai_mod)
+                _padlock_new.update(_ai_new)
+                from oot_rando.patching.locked_doors import build_padlock_unlock_flow
+                _unlock_flow = 'Event/EventFlow/Common_Dungeon_OpenDoorChainLockMove.bfevfl.zs'
+                if _unlock_flow in members:
+                    extra_raw[_unlock_flow] = build_padlock_unlock_flow(
+                        extra_raw[_unlock_flow] if _unlock_flow in extra_raw else decompress(read(_unlock_flow), d))
         gamedata_source = extra_raw.get(GAMEDATA)
         if gamedata_source is None:
             gamedata_source = decompress(read(GAMEDATA), d)
+        if options.get('locked_doors') in ('overworld', 'all'):
+            from oot_rando.game.tracking_metadata import add_saved_flags
+            from oot_rando.patching.locked_doors import unlock_flag
+            _unlock_flags = {unlock_flag(v[2]): False for v in _lock_info.values() if isinstance(v, tuple) and len(v) > 2}
+            if _unlock_flags:
+                gamedata_source = add_saved_flags(gamedata_source, _unlock_flags)
+                extra_raw[GAMEDATA] = gamedata_source
         goal_name = GOAL_MARKER_PREFIX + settings_identity(settings) if settings.archipelago is not None else None
         # Great Fairies: one saved flag each, set by her reward (patching/story_fixes.py).
         from oot_rando.patching.story_fixes import dampe_saved_flags, great_fairy_saved_flags
