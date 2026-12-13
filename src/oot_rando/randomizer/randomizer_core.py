@@ -762,20 +762,20 @@ def generate(nup_path, output, settings, progress=None, save_seed_id=None, saves
                 extra_raw.update(opened_flows)
             _padlock_new = {}
             if options.get('locked_doors') in ('overworld', 'all'):
-                from oot_rando.patching.locked_doors import apply_locked_doors, build_padlock_pack, patch_all_banc_padlocks
+                from oot_rando.patching.locked_doors import (
+                    ALL_OVERWORLD_FOLDERS, LockRegistry, apply_locked_doors,
+                    build_padlock_ai_pack, build_padlock_pack,
+                    build_padlock_unlock_flow, patch_all_banc_padlocks, region_flag,
+                )
                 extra_raw.update(build_padlock_pack(lambda path: extra_raw[path] if path in extra_raw else decompress(read(path), d)))
-                _lock_info = {}
+                _lock_registry = LockRegistry()
                 extra_raw.update(apply_locked_doors(
-                    lambda path: extra_raw[path] if path in extra_raw else read(path), options, lock_info=_lock_info))
+                    lambda path: extra_raw[path] if path in extra_raw else read(path), options, registry=_lock_registry))
                 extra_raw.update(patch_all_banc_padlocks(
                     members,
-                    lambda path: extra_raw[path] if path in extra_raw else decompress(read(path), d), _lock_info))
-                from oot_rando.patching.locked_doors import build_padlock_ai_pack
-                _ai_mod, _ai_new = build_padlock_ai_pack(
-                    lambda path: extra_raw[path] if path in extra_raw else decompress(read(path), d), _lock_info)
-                extra_raw.update(_ai_mod)
-                _padlock_new.update(_ai_new)
-                from oot_rando.patching.locked_doors import build_padlock_unlock_flow
+                    lambda path: extra_raw[path] if path in extra_raw else decompress(read(path), d), _lock_registry))
+                extra_raw.update(build_padlock_ai_pack(
+                    lambda path: extra_raw[path] if path in extra_raw else decompress(read(path), d), _lock_registry))
                 _unlock_flow = 'Event/EventFlow/Common_Dungeon_OpenDoorChainLockMove.bfevfl.zs'
                 if _unlock_flow in members:
                     extra_raw[_unlock_flow] = build_padlock_unlock_flow(
@@ -786,7 +786,9 @@ def generate(nup_path, output, settings, progress=None, save_seed_id=None, saves
         if options.get('locked_doors') in ('overworld', 'all'):
             from oot_rando.game.tracking_metadata import add_saved_flags
             from oot_rando.patching.locked_doors import unlock_flag
-            _unlock_flags = {unlock_flag(v[2]): False for v in _lock_info.values() if isinstance(v, tuple) and len(v) > 2}
+            _unlock_flags = {unlock_flag(e.lock_inst): False for e in _lock_registry.locks.values()}
+            for _rf in ALL_OVERWORLD_FOLDERS:
+                _unlock_flags[region_flag(_rf)] = False
             if _unlock_flags:
                 gamedata_source = add_saved_flags(gamedata_source, _unlock_flags)
                 extra_raw[GAMEDATA] = gamedata_source

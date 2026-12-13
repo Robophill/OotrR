@@ -196,7 +196,7 @@ class LockedDoorsTests(unittest.TestCase):
                 'Outputs': {'Bool': [{'Name': 'IsOpenDoor', 'Is Output': True}]},
             },
         }]}
-        lock_info = {}
+        lock_info = ld.LockRegistry()
         with mock.patch.object(ainb.AINB, 'from_binary', side_effect=lambda raw: _FakeAinb(json.loads(raw.decode('utf-8')))), \
              mock.patch.object(ainb.AINB, 'from_dict', side_effect=lambda doc: _FakeAinb(doc)):
             patched = ld.lock_door_ainb(
@@ -205,11 +205,11 @@ class LockedDoorsTests(unittest.TestCase):
                 'IsGet.Item_KeyRing_Market',
                 1,
                 'DoSendAttention',
-                lock_info=lock_info,
+                registry=lock_info,
             )
         nodes = json.loads(patched.decode('utf-8'))['Nodes']
         self.assertEqual(len(nodes), 7)
-        self.assertEqual([n['Name'] for n in nodes[6:]], ['HoldGameDataGetBoolSimple'])
+        self.assertEqual([n['Name'] for n in nodes[6:]], ['TriggerGameDataSetBoolTrue'])
         self.assertIn(('Obj_Door_ShopAnything', 0), lock_info)
         padlock_node = nodes[6]
         self.assertEqual(
